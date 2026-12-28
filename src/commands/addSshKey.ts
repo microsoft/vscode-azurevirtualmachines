@@ -12,7 +12,7 @@ import { ext } from "../extensionVariables";
 import { localize } from "../localize";
 import { VirtualMachineTreeItem, type ResolvedVirtualMachineTreeItem } from "../tree/VirtualMachineTreeItem";
 import { createComputeClient } from "../utils/azureClients";
-import { configureSshConfig } from "../utils/sshUtils";
+import { configureSshConfig, validateSshConfigValue } from "../utils/sshUtils";
 
 export async function addSshKey(context: IActionContext, node?: ResolvedVirtualMachineTreeItem): Promise<void> {
     if (!node) {
@@ -39,6 +39,9 @@ export async function addSshKey(context: IActionContext, node?: ResolvedVirtualM
         /* eslint-disable-next-line @typescript-eslint/naming-convention */
         filters: { 'SSH Public Key': ['pub'] }
     }))[0];
+    // The ssh/config file lists the private key, not the .pub file.
+    const sshKeyPath: string = sshPublicKey.path.substring(0, sshPublicKey.path.length - 4);
+    validateSshConfigValue(sshKeyPath, 'IdentityFile');
 
     const extensionName: string = 'enablevmaccess';
     let vmExtension: VirtualMachineExtension;
@@ -69,6 +72,5 @@ export async function addSshKey(context: IActionContext, node?: ResolvedVirtualM
         ext.outputChannel.appendLog(addingSshKeySucceeded);
     });
 
-    // the ssh/config file lists the private key, not the .pub file, so remove the ext from the file path
-    await configureSshConfig(context, node, sshPublicKey.path.substring(0, sshPublicKey.path.length - 4));
+    await configureSshConfig(context, node, sshKeyPath);
 }
