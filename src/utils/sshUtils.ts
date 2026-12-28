@@ -18,6 +18,12 @@ import { type ResolvedVirtualMachineTreeItem, type VirtualMachineTreeItem } from
 import { createComputeClient } from './azureClients';
 import { cpUtils } from "./cpUtils";
 
+export function validateSshConfigValue(value: string, field: string): void {
+    if (/["\r\n]/.test(value)) {
+        throw new Error(localize('invalidSshConfigValue', 'The SSH configuration value for "{0}" cannot contain double quotes or line breaks.', field));
+    }
+}
+
 export async function createSshKey(context: IVirtualMachineWizardContext, vmName: string, passphrase: string): Promise<{ sshKeyName: string; keyData: string }> {
     return await callWithMaskHandling(
         async () => {
@@ -77,12 +83,17 @@ export async function createSshKey(context: IVirtualMachineWizardContext, vmName
 
 export async function configureSshConfig(context: IActionContext, vmti: ResolvedVirtualMachineTreeItem | VirtualMachineTreeItem, sshKeyPath: string): Promise<void> {
     const sshConfigPath: string = join(sshFsPath, 'config');
-    await fse.ensureFile(sshConfigPath);
 
     // If we find duplicate Hosts, we can just make a new entry called Host (2)...(3)...etc
     const hostName: string = await vmti.getIpAddress(context);
     let host: string = vmti.name;
+    const user: string = vmti.getUser();
+    validateSshConfigValue(host, 'Host');
+    validateSshConfigValue(hostName, 'HostName');
+    validateSshConfigValue(user, 'User');
+    validateSshConfigValue(sshKeyPath, 'IdentityFile');
 
+    await fse.ensureFile(sshConfigPath);
     const configFile: string = (await fse.readFile(sshConfigPath)).toString();
     const sshConfig: SSHConfig.Configuration = SSHConfig.parse(configFile);
     // if the host can't be computed, it returns an empty {}
@@ -102,7 +113,7 @@ export async function configureSshConfig(context: IActionContext, vmti: Resolved
     sshConfig.append({
         Host: host,
         HostName: hostName,
-        User: vmti.getUser(),
+        User: user,
         IdentityFile: sshKeyPath
     });
 
